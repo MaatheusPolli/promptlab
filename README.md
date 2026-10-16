@@ -2,12 +2,10 @@
 
 > Crie, teste, compare e otimize prompts para o Gemini Nano — com métricas, testes A/B e uma biblioteca pessoal. Tudo offline.
 
-![PromptLab Banner](./linkedin_banner.svg)
-
 ![Chrome AI](https://img.shields.io/badge/Chrome%20Built--in%20AI-Gemini%20Nano-blue)
 ![Offline](https://img.shields.io/badge/Processamento-100%25%20Offline-green)
 ![Versão](https://img.shields.io/badge/Versão-1.3.0-orange)
-![Licença](https://img.shields.io/badge/Licença-MIT-yellow)
+![Licença](https://img.shields.io/badge/Licença-MIT%20pessoal%20%2B%20comercial-yellow)
 
 ---
 
@@ -77,7 +75,7 @@ Pense nele como uma IDE local para engenharia de prompt: sem nuvem, sem custo po
 
 ```bash
 # 1. Clone o repositório
-git clone https://github.com/matheus-polli/promptlab.git
+git clone https://github.com/MaatheusPolli/promptlab.git
 cd promptlab
 
 # 2. Instale as dependências
@@ -96,10 +94,29 @@ Todos os prompts, saídas e métricas são armazenados localmente via IndexedDB.
 
 ---
 
-Criado por **Matheus Gasparotto Polli** — 2026
+## 📂 Estrutura
+
+```text
+├── index.html / index.js / style.css
+├── controllers/   editorController, abTestController, libraryController
+├── services/      aiService, eventBus, metricsService, selfEvalService, storageService, uiUtils
+├── views/         editorView, abTestView, libraryView, metricsView
+└── tests/         testRunner.js
+```
+
+## 🗺️ Planejamento
+
+- Ideias de longo prazo: [roadmap.md](roadmap.md)
 
 ---
 
-## 📄 Licença
+Criado por **Matheus Gasparotto Polli** — 2026
 
-MIT © 2026 Matheus Gasparotto Polli
+## Licença
+
+Este projeto usa **licença dupla**. O texto completo está em [LICENSE](LICENSE).
+
+- **Uso pessoal, educacional e não comercial:** livre, nos termos da licença MIT (mantenha o aviso de copyright).
+- **Uso comercial:** exige licença comercial. Isso inclui usar em produto ou serviço comercial, vender acesso ou derivados, usar em atividades com fins lucrativos e implantar em empresas.
+
+Contato para licença comercial: ma.polli@hotmail.com
