@@ -30,6 +30,9 @@
                 <button id="nav-library" title="Sua biblioteca">
                     <span>📚</span> Library
                 </button>
+                <button id="nav-metrics" title="Evolução da qualidade">
+                    <span>📈</span> Métricas
+                </button>
             </nav>
         </header>
 
@@ -124,6 +127,21 @@ maria, 30"></textarea>
                             </div>
                         </div>
                     </div>
+
+                    <div id="chain-container" class="chain-container hidden">
+                        <div class="batch-header">
+                            <div class="batch-title"><strong>🔗 Cadeia de prompts</strong></div>
+                            <button id="btn-close-chain" class="btn-close" aria-label="Fechar cadeia">&times;</button>
+                        </div>
+                        <div class="chain-body">
+                            <p>A resposta da etapa anterior fica disponível como <code>{{output}}</code>.</p>
+                            <div id="chain-steps" class="chain-steps"></div>
+                            <div class="chain-actions">
+                                <button id="btn-add-chain-step" class="btn-small" type="button">+ Adicionar etapa</button>
+                                <button id="btn-run-chain" class="btn-primary" type="button">▶ Executar cadeia</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="pane-footer">
@@ -131,6 +149,7 @@ maria, 30"></textarea>
                         <button id="btn-run" class="btn-primary" title="Executar o prompt atual (Atalho: Ctrl+Enter)">▶ EXECUTAR</button>
                         <button id="btn-consistency" class="btn-secondary" title="Executa o mesmo prompt 3 vezes para medir a variação. Útil para testar se a resposta é confiável e repetível.">⚖️ Estabilidade (x3)</button>
                         <button id="btn-batch" class="btn-secondary" title="Automação: processe uma lista de dados de uma vez. Substitui as variáveis {{ }} do seu prompt por cada linha da lista abaixo.">📦 Batch</button>
+                        <button id="btn-chain" class="btn-secondary" title="Execute etapas em sequência usando {{output}} como entrada da próxima.">🔗 Cadeia</button>
                     </div>
                 </div>
             </div>
