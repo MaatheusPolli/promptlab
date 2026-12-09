@@ -2,6 +2,7 @@ import { AIService } from './services/aiService.js';
 import { StorageService } from './services/storageService.js';
 import { MetricsService } from './services/metricsService.js';
 import { SelfEvalService } from './services/selfEvalService.js';
+import { CodeExportService } from './services/codeExportService.js';
 
 import { EditorView } from './views/editorView.js';
 import { ABTestView } from './views/abTestView.js';
@@ -18,6 +19,7 @@ import { LibraryController } from './controllers/libraryController.js';
   const storageService = new StorageService();
   const metricsService = new MetricsService();
   const selfEvalService = new SelfEvalService(aiService);
+  const codeExportService = new CodeExportService();
 
   // Views
   const editorView = new EditorView();
@@ -40,7 +42,7 @@ import { LibraryController } from './controllers/libraryController.js';
   }
 
   // Controllers
-  const editorController = new EditorController(editorView, aiService, metricsService, selfEvalService, storageService, metricsView);
+  const editorController = new EditorController(editorView, aiService, metricsService, selfEvalService, storageService, metricsView, codeExportService);
   const abTestController = new ABTestController(abTestView, aiService, metricsService, storageService);
   const libraryController = new LibraryController(libraryView, storageService, editorController);
 
@@ -50,7 +52,11 @@ import { LibraryController } from './controllers/libraryController.js';
       editorController.init();
     },
     'nav-ab': () => abTestController.init(),
-    'nav-library': () => libraryController.init()
+    'nav-library': () => libraryController.init(),
+    'nav-metrics': async () => {
+      const runs = await storageService.getLastRuns(50);
+      metricsView.renderDashboard(runs);
+    }
   };
 
   Object.keys(navButtons).forEach(id => {
