@@ -103,6 +103,27 @@ export class StorageService {
     });
   }
 
+  async updateRunMetrics(id, metrics) {
+    await this.init();
+    return new Promise((resolve, reject) => {
+      const transaction = this.db.transaction(['runs'], 'readwrite');
+      const store = transaction.objectStore('runs');
+      const getRequest = store.get(id);
+
+      getRequest.onsuccess = () => {
+        const run = getRequest.result;
+        if (!run) {
+          reject(new Error('Execução não encontrada.'));
+          return;
+        }
+        const putRequest = store.put({ ...run, metrics: { ...run.metrics, ...metrics } });
+        putRequest.onsuccess = () => resolve(putRequest.result);
+        putRequest.onerror = () => reject(putRequest.error);
+      };
+      getRequest.onerror = () => reject(getRequest.error);
+    });
+  }
+
   async getRunsByPromptId(promptId) {
     await this.init();
     return new Promise((resolve, reject) => {
