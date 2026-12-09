@@ -46,3 +46,32 @@ export const uiUtils = {
     });
   }
 };
+
+/**
+ * Escapa texto para uso seguro em innerHTML e atributos.
+ * Aplicar em todo dado vindo do usuário, do CSV ou do modelo.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/**
+ * Gera CSV (RFC 4180) a partir de cabeçalhos e linhas.
+ * @param {string[]} headers
+ * @param {Array<Array<*>>} rows
+ * @returns {string}
+ */
+export function toCsv(headers, rows) {
+  const cell = (v) => {
+    const s = String(v ?? '');
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [headers, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+}
