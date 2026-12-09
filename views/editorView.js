@@ -1,3 +1,5 @@
+import { escapeHtml } from '../services/uiUtils.js';
+
 export class EditorView {
   constructor() {
     this.container = document.getElementById('view-container');
@@ -48,12 +50,15 @@ export class EditorView {
       currentValues[input.name] = input.value;
     });
 
-    fields.innerHTML = vars.map(v => `
+    fields.innerHTML = vars.map(v => {
+      const name = escapeHtml(v);
+      return `
       <div class="var-field">
-        <label title="Variável detectada no prompt">${v}</label>
-        <input type="text" name="${v}" value="${currentValues[v] || ''}" placeholder="Preencher ${v}...">
+        <label title="Variável detectada no prompt">${name}</label>
+        <input type="text" name="${name}" value="${escapeHtml(currentValues[v] || '')}" placeholder="Preencher ${name}...">
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   updateBatchMapping(vars) {
@@ -62,7 +67,7 @@ export class EditorView {
 
     const mappingLabel = document.querySelector('.batch-body label');
     if (vars.length > 0) {
-      mappingLabel.innerHTML = `Dados (CSV: ${vars.map((v, i) => `<strong>Col ${i+1}: ${v}</strong>`).join(', ')})`;
+      mappingLabel.innerHTML = `Dados (CSV: ${vars.map((v, i) => `<strong>Col ${i+1}: ${escapeHtml(v)}</strong>`).join(', ')})`;
     } else {
       mappingLabel.textContent = 'Dados (CSV)';
     }
@@ -116,6 +121,41 @@ export class EditorView {
   toggleBatchContainer() {
     const container = document.getElementById('batch-container');
     container.classList.toggle('hidden');
+  }
+
+  toggleChainContainer() {
+    const container = document.getElementById('chain-container');
+    container.classList.toggle('hidden');
+    if (!container.classList.contains('hidden') && !document.querySelector('.chain-step')) {
+      this.addChainStep();
+    }
+  }
+
+  addChainStep(value = '') {
+    const steps = document.getElementById('chain-steps');
+    const index = steps.children.length + 2;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'chain-step';
+    const label = document.createElement('label');
+    label.textContent = `Etapa ${index}`;
+    const textarea = document.createElement('textarea');
+    textarea.className = 'chain-step-prompt';
+    textarea.placeholder = 'Ex.: Resuma o resultado anterior: {{output}}';
+    textarea.value = value;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn-close chain-remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remover etapa ${index}`);
+    remove.addEventListener('click', () => wrapper.remove());
+    wrapper.append(label, textarea, remove);
+    steps.appendChild(wrapper);
+  }
+
+  getChainSteps() {
+    return [...document.querySelectorAll('.chain-step-prompt')]
+      .map(input => input.value.trim())
+      .filter(Boolean);
   }
 
   getBatchData() {
@@ -184,7 +224,7 @@ export class EditorView {
     const tableHeader = `
       <thead>
         <tr>
-          ${varNames.map(v => `<th>${v}</th>`).join('')}
+          ${varNames.map(v => `<th>${escapeHtml(v)}</th>`).join('')}
           <th>Resposta (Resumo)</th>
           <th>Ação</th>
         </tr>
@@ -193,7 +233,7 @@ export class EditorView {
 
     const tableRows = results.map((res, index) => `
       <tr>
-        ${res.input.map(val => `<td>${val}</td>`).join('')}
+        ${res.input.map(val => `<td>${escapeHtml(val)}</td>`).join('')}
         <td class="text-truncate">${this.escapeHtml(res.output.substring(0, 50))}...</td>
         <td>
           <button class="btn-small btn-view-detail" data-index="${index}">Ver Full</button>
@@ -204,6 +244,9 @@ export class EditorView {
     output.innerHTML = `
       <div class="batch-results-wrapper">
         <h4>📊 Relatório de Execução em Lote</h4>
+        <div class="individual-export-actions">
+          <button id="btn-export-batch-csv" class="btn-export"><span>📄</span> Exportar CSV</button>
+        </div>
         <div class="table-scroll">
           <table class="batch-table">
             ${tableHeader}
@@ -220,10 +263,12 @@ export class EditorView {
   showOutput(text) {
     const output = document.getElementById('response-output');
     
-    // Simple Markdown code block parser
-    const formatted = text.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, lang, code) => {
-      const language = lang || 'javascript';
-      return `<pre class="line-numbers"><code class="language-${language}">${this.escapeHtml(code.trim())}</code></pre>`;
+    // Escapa todo o texto do modelo antes de montar o HTML. O parser de blocos
+    // de código só envolve o conteúdo já escapado (``` não é alterado pelo escape).
+    const safe = escapeHtml(text);
+    const formatted = safe.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, lang, code) => {
+      const language = (lang || 'javascript').replace(/[^\w-]/g, '');
+      return `<pre class="line-numbers"><code class="language-${language}">${code.trim()}</code></pre>`;
     });
 
     output.innerHTML = `
@@ -231,6 +276,8 @@ export class EditorView {
       <div class="individual-export-actions">
         <button id="btn-export-json" class="btn-export"><span>📄</span> Export JSON</button>
         <button id="btn-export-md" class="btn-export"><span>📝</span> Export Markdown</button>
+        <button id="btn-export-js" class="btn-export">Export JS</button>
+        <button id="btn-export-python" class="btn-export">Export Python</button>
       </div>
     `;
     
@@ -243,12 +290,7 @@ export class EditorView {
   }
 
   escapeHtml(unsafe) {
-    return unsafe
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
+    return escapeHtml(unsafe);
   }
 
   showLoading(isLoading) {
@@ -274,6 +316,6 @@ export class EditorView {
 
   showError(msg) {
     const output = document.getElementById('response-output');
-    output.innerHTML = `<div class="error-msg" style="color: var(--danger-color)">${msg}</div>`;
+    output.innerHTML = `<div class="error-msg" style="color: var(--danger-color)">${escapeHtml(msg)}</div>`;
   }
 }
