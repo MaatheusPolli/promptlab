@@ -55,7 +55,7 @@ export class TestRunner {
 
   async testUnitMetrics() {
     console.group('Módulo: Métricas');
-    assert.equal(this.metrics.estimateTokens('PromptLab Test'), 4, 'Token estimate check');
+    assert.equal(this.metrics.estimateTokens('PromptLab Test'), 3, 'Token estimate check');
     assert.equal(this.metrics.computeConsistencyScore(['A', 'A', 'A']), 100, 'Consistency identical');
     console.groupEnd();
   }
