@@ -1,3 +1,5 @@
+import { escapeHtml } from '../services/uiUtils.js';
+
 export class ABTestView {
   constructor() {
     this.container = document.getElementById('view-container');
@@ -45,7 +47,7 @@ export class ABTestView {
     
     diffContainer.classList.remove('hidden');
     diffContent.innerHTML = diff.map(part => {
-      return `<span class="word-${part.status}">${part.word}</span>`;
+      return `<span class="word-${escapeHtml(part.status)}">${escapeHtml(part.word)}</span>`;
     }).join(' ');
   }
 
