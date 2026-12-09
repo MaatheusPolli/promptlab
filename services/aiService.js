@@ -5,20 +5,22 @@ export class AIService {
   }
 
   /**
+   * Retorna a API LanguageModel: o global `LanguageModel` (API atual do Chrome)
+   * ou, como fallback para versões antigas do Chrome, `window.ai.languageModel`.
+   * @returns {Object | null}
+   */
+  getLanguageModel() {
+    return globalThis.LanguageModel || globalThis.window?.ai?.languageModel || null;
+  }
+
+  /**
    * Checks if Chrome AI APIs are available and provides instructions if not.
    * @returns {Promise<string[] | null>} Array of error messages or null if OK.
    */
   async checkRequirements() {
     const errors = [];
 
-    // Unified AI API detection (matching working project: codereview-ai-master)
-    const languageModel = window.ai?.languageModel || 
-                         window.ai?.assistant || 
-                         window.aiPrompt || 
-                         window.model ||
-                         window.chrome?.ai?.languageModel ||
-                         navigator.ai?.languageModel ||
-                         self.LanguageModel;
+    const languageModel = this.getLanguageModel();
 
     if (!window.chrome) {
       errors.push("⚠️ Este recurso só funciona no Google Chrome ou Chrome Canary (versão recente).");
@@ -39,19 +41,15 @@ export class AIService {
       return errors;
     }
 
-    // Alias the correct one to window.ai.languageModel for internal use if needed
-    if (!window.ai) window.ai = {};
-    if (!window.ai.languageModel) {
-        window.ai.languageModel = languageModel;
-    }
-
     try {
-        const availability = await window.ai.languageModel.availability({ expectedOutputLanguage: 'en' });
+        // Valores atuais: 'available' | 'downloadable' | 'downloading' | 'unavailable'.
+        // 'no', 'readily' e 'after-download' são os valores da API antiga e continuam aceitos.
+        const availability = await languageModel.availability({ expectedOutputLanguage: 'en' });
         if (availability === 'unavailable' || availability === 'no') {
           errors.push("⚠️ O seu dispositivo não suporta modelos de linguagem nativos de IA.");
         } else if (availability === 'downloading') {
           errors.push("⚠️ O modelo de linguagem de IA está sendo baixado. Por favor, aguarde e tente novamente.");
-        } else if (availability === 'after-download') {
+        } else if (availability === 'downloadable' || availability === 'after-download') {
           errors.push("⚠️ O modelo precisa ser baixado. Abra o console do Chrome para acompanhar se solicitado.");
         }
     } catch (e) {
@@ -77,7 +75,7 @@ export class AIService {
 
     for (let i = 0; i <= maxRetries; i++) {
       try {
-        const session = await window.ai.languageModel.create({
+        const session = await this.getLanguageModel().create({
           systemPrompt,
           temperature,
           topK,
@@ -124,7 +122,7 @@ export class AIService {
 
     for (let i = 0; i <= maxRetries; i++) {
       try {
-        const session = await window.ai.languageModel.create(safeOptions);
+        const session = await this.getLanguageModel().create(safeOptions);
         try {
           return await session.prompt(text);
         } finally {
@@ -143,9 +141,10 @@ export class AIService {
    * Helper to get model default params.
    */
   async getDefaults() {
-    if (!window.ai?.languageModel) return { temperature: 0.7, topK: 3 };
+    const lm = this.getLanguageModel();
+    if (!lm) return { temperature: 0.7, topK: 3 };
     try {
-      return await window.ai.languageModel.capabilities();
+      return await lm.capabilities();
     } catch (e) {
       return { temperature: 0.7, topK: 3 };
     }
