@@ -29,12 +29,15 @@ export class MetricsView {
     if (runs.length === 0) return;
 
     const last10 = runs.slice(-10);
-    const maxTime = Math.max(...last10.map(r => r.metrics.responseTimeMs), 1000);
+    const hasQualityScores = last10.some(run => Number.isFinite(run.metrics?.selfEvalScore));
+    const maxValue = hasQualityScores
+      ? 10
+      : Math.max(...last10.map(run => run.metrics?.responseTimeMs || 0), 1000);
     const barWidth = (w - 40) / last10.length;
     
     last10.forEach((run, i) => {
-      const score = run.metrics.selfEvalScore;
-      const latency = run.metrics.responseTimeMs;
+      const score = run.metrics?.selfEvalScore;
+      const latency = run.metrics?.responseTimeMs || 0;
       let color = '#6366f1'; // default primary
 
       if (score !== null) {
@@ -48,7 +51,8 @@ export class MetricsView {
         else color = '#ef4444';
       }
 
-      const barHeight = (latency / maxTime) * (h - 40);
+      const value = hasQualityScores ? (score ?? 0) : latency;
+      const barHeight = (value / maxValue) * (h - 40);
       const x = 30 + i * barWidth;
       const y = h - 20 - barHeight;
 
@@ -60,6 +64,9 @@ export class MetricsView {
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(i + 1, x + (barWidth - 10) / 2, h - 5);
+      if (hasQualityScores && score !== null && score !== undefined) {
+        ctx.fillText(`${score}/10`, x + (barWidth - 10) / 2, Math.max(10, y - 4));
+      }
     });
 
     // Axis
@@ -69,5 +76,29 @@ export class MetricsView {
     ctx.lineTo(25, h - 20);
     ctx.lineTo(w, h - 20);
     ctx.stroke();
+  }
+
+  renderDashboard(runs) {
+    const container = document.getElementById('view-container');
+    const scoredRuns = runs.filter(run => Number.isFinite(run.metrics?.selfEvalScore));
+    const averageScore = scoredRuns.length
+      ? (scoredRuns.reduce((sum, run) => sum + run.metrics.selfEvalScore, 0) / scoredRuns.length).toFixed(1)
+      : '—';
+    const averageLatency = runs.length
+      ? Math.round(runs.reduce((sum, run) => sum + (run.metrics?.responseTimeMs || 0), 0) / runs.length)
+      : '—';
+
+    container.innerHTML = `
+      <section class="metrics-dashboard">
+        <div class="dashboard-heading"><h2>Evolução da qualidade</h2><p>Histórico local das últimas ${runs.length} execuções.</p></div>
+        <div class="dashboard-summary">
+          <div class="dashboard-card"><span>Execuções</span><strong>${runs.length}</strong></div>
+          <div class="dashboard-card"><span>Auto-avaliação média</span><strong>${averageScore}${averageScore === '—' ? '' : '/10'}</strong></div>
+          <div class="dashboard-card"><span>Latência média</span><strong>${averageLatency}${averageLatency === '—' ? '' : ' ms'}</strong></div>
+        </div>
+        <div class="quality-chart-card"><h3>Qualidade por execução</h3><canvas id="metrics-chart" aria-label="Gráfico de qualidade por execução"></canvas><p class="chart-legend">A altura mostra a auto-avaliação (0–10); a cor indica verde (≥7), amarelo (4–6) e vermelho (&lt;4). Sem notas, o gráfico mostra latência.</p></div>
+      </section>`;
+    this.init('metrics-chart');
+    this.draw([...runs].reverse());
   }
 }
