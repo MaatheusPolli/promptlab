@@ -913,3 +913,31 @@ button {
 .hidden {
   display: none !important;
 }
+
+/* RAG, coleções, dataset e modal com campos */
+/* Sem isto, blocos com overflow oculto (cadeia) encolhem até sumir quando o painel enche. */
+.pane-content > * { flex-shrink: 0; }
+.rag-list { list-style: none; font-size: 0.8rem; color: var(--text-muted); }
+.rag-list li { display: flex; justify-content: space-between; align-items: center; }
+.lib-filters { display: flex; gap: 0.75rem; margin-top: 0.5rem; align-items: center; }
+.lib-filters label { margin: 0; }
+select, input[type="number"] { background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.35rem; }
+.btn-favorite { background: transparent; color: var(--warning-color); font-size: 1.1rem; }
+.lib-collection-name { font-size: 0.7rem; color: var(--text-dim); margin-top: 0.5rem; }
+.dataset-card { margin-top: 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1rem; }
+.dataset-controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 0.75rem; }
+.modal-fields label { display: block; margin-bottom: 1rem; }
+.modal-content p:empty { display: none; }
+
+/* Telas estreitas e painel lateral da extensão */
+@media (max-width: 800px) {
+  body { height: auto; min-height: 100vh; overflow: auto; }
+  .app-container { height: auto; min-height: 100vh; }
+  main { overflow: visible; }
+  .main-header, .main-nav, .run-controls, .ab-editors, .ab-results, .lib-header, .app-footer { flex-wrap: wrap; }
+  .split-pane, .ab-editors, .ab-results { flex-direction: column; }
+  .editor-pane, .output-pane { flex: none; }
+  .response-area { min-height: 300px; }
+  .search-wrapper { width: 100%; }
+  .dashboard-summary { grid-template-columns: 1fr; }
+}

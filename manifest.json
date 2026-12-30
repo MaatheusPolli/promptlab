@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "PromptLab",
+  "description": "Playground de engenharia de prompt no painel lateral, com o Gemini Nano local.",
+  "version": "1.3.0",
+  "minimum_chrome_version": "138",
+  "permissions": ["sidePanel"],
+  "action": { "default_title": "Abrir o PromptLab" },
+  "side_panel": { "default_path": "index.html" },
+  "background": { "service_worker": "extension/background.js" }
+}

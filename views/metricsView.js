@@ -6,6 +6,7 @@ export class MetricsView {
 
   init(canvasId) {
     this.canvas = document.getElementById(canvasId);
+    this.ctx = null;
     if (!this.canvas) return;
     this.ctx = this.canvas.getContext('2d');
     
@@ -40,7 +41,7 @@ export class MetricsView {
       const latency = run.metrics?.responseTimeMs || 0;
       let color = '#6366f1'; // default primary
 
-      if (score !== null) {
+      if (Number.isFinite(score)) {
         if (score >= 7) color = '#22c55e'; // green
         else if (score >= 4) color = '#f59e0b'; // yellow
         else color = '#ef4444'; // red
@@ -76,6 +77,25 @@ export class MetricsView {
     ctx.lineTo(25, h - 20);
     ctx.lineTo(w, h - 20);
     ctx.stroke();
+  }
+
+  /** Cartão do Fine-Tuning Assistant: contagem e download do dataset. */
+  renderDatasetPanel() {
+    const dashboard = document.querySelector('.metrics-dashboard');
+    dashboard?.insertAdjacentHTML('beforeend', `
+      <div class="dataset-card">
+        <h3>Dataset para fine-tuning</h3>
+        <p class="chart-legend">Usa execuções auto-avaliadas, sem repetições. Revise o arquivo: ele pode conter dados pessoais dos seus prompts.</p>
+        <div class="dataset-controls">
+          <label>Nota mínima <input type="number" id="dataset-min-score" min="1" max="10" value="8"></label>
+          <label>Formato <select id="dataset-format">
+            <option value="chat">Chat (messages)</option>
+            <option value="completion">Prompt/completion</option>
+          </select></label>
+          <button type="button" id="btn-export-dataset" class="btn-small">Baixar JSONL</button>
+        </div>
+        <p id="dataset-summary" class="chart-legend" role="status"></p>
+      </div>`);
   }
 
   renderDashboard(runs) {

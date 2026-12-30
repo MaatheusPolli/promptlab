@@ -82,3 +82,19 @@ test('getDefaults usa capabilities() quando disponível', async () => {
   const d = await new AIService().getDefaults();
   assert.equal(d.defaultTopK, 3);
 });
+
+test('runPrompt envia o system prompt como initialPrompts na API atual', async () => {
+  await new AIService().runPrompt({ systemPrompt: 'sys', userPrompt: 'oi', temperature: 1, topK: 1 });
+  assert.deepEqual(created[0].initialPrompts, [{ role: 'system', content: 'sys' }]);
+  assert.equal('systemPrompt' in created[0], false);
+});
+
+test('runPrompt mantém systemPrompt na API antiga e omite quando vazio', async () => {
+  const lm = globalThis.LanguageModel;
+  delete globalThis.LanguageModel;
+  globalThis.window.ai = { languageModel: lm };
+  await new AIService().runPrompt({ systemPrompt: 'sys', userPrompt: 'oi', temperature: 1, topK: 1 });
+  assert.equal(created[0].systemPrompt, 'sys');
+  await new AIService().runPrompt({ systemPrompt: '', userPrompt: 'oi', temperature: 1, topK: 1 });
+  assert.equal('systemPrompt' in created[1], false);
+});

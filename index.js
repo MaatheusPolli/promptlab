@@ -1,8 +1,11 @@
 import { AIService } from './services/aiService.js';
+import { uiUtils } from './services/uiUtils.js';
 import { StorageService } from './services/storageService.js';
 import { MetricsService } from './services/metricsService.js';
 import { SelfEvalService } from './services/selfEvalService.js';
 import { CodeExportService } from './services/codeExportService.js';
+import { RagService } from './services/ragService.js';
+import { buildDataset, toJsonl } from './services/datasetService.js';
 
 import { EditorView } from './views/editorView.js';
 import { ABTestView } from './views/abTestView.js';
@@ -20,6 +23,7 @@ import { LibraryController } from './controllers/libraryController.js';
   const metricsService = new MetricsService();
   const selfEvalService = new SelfEvalService(aiService);
   const codeExportService = new CodeExportService();
+  const ragService = new RagService();
 
   // Views
   const editorView = new EditorView();
@@ -42,9 +46,34 @@ import { LibraryController } from './controllers/libraryController.js';
   }
 
   // Controllers
-  const editorController = new EditorController(editorView, aiService, metricsService, selfEvalService, storageService, metricsView, codeExportService);
+  const editorController = new EditorController(editorView, aiService, metricsService, selfEvalService, storageService, metricsView, codeExportService, ragService);
   const abTestController = new ABTestController(abTestView, aiService, metricsService, storageService);
   const libraryController = new LibraryController(libraryView, storageService, editorController);
+
+  async function setupDataset() {
+    const history = await storageService.getLastRuns(5000);
+    const minScore = document.getElementById('dataset-min-score');
+    const format = document.getElementById('dataset-format');
+    const button = document.getElementById('btn-export-dataset');
+    const summary = document.getElementById('dataset-summary');
+    const current = () => buildDataset(history, { minScore: Number(minScore.value) });
+    const refresh = () => {
+      const { examples, discarded } = current();
+      summary.textContent = `${examples.length} exemplo(s). Descartados: ${discarded.score} pela nota, ${discarded.invalid} inválidos, ${discarded.template} com variável sem valor, ${discarded.duplicate} repetidos.`;
+      button.disabled = examples.length === 0;
+    };
+    minScore.addEventListener('input', refresh);
+    button.addEventListener('click', () => {
+      const blob = new Blob([toJsonl(current().examples, format.value)], { type: 'application/jsonl' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `promptlab-dataset-${new Date().toISOString().split('T')[0]}.jsonl`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    refresh();
+  }
 
   // Navigation Logic
   const navButtons = {
@@ -56,6 +85,8 @@ import { LibraryController } from './controllers/libraryController.js';
     'nav-metrics': async () => {
       const runs = await storageService.getLastRuns(50);
       metricsView.renderDashboard(runs);
+      metricsView.renderDatasetPanel();
+      setupDataset();
     }
   };
 
@@ -77,7 +108,7 @@ import { LibraryController } from './controllers/libraryController.js';
       const prompts = await storageService.getPrompts();
       
       if (!prompts || prompts.length === 0) {
-        alert('Sua biblioteca está vazia. Salve alguns prompts antes de exportar!');
+        await uiUtils.notify('Exportar', 'Sua biblioteca está vazia. Salve alguns prompts antes de exportar!');
         return;
       }
 
@@ -90,7 +121,7 @@ import { LibraryController } from './controllers/libraryController.js';
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Falha na exportação:', err);
-      alert('Erro ao exportar biblioteca. Tente novamente.');
+      await uiUtils.notify('Exportar', 'Erro ao exportar biblioteca. Tente novamente.');
     }
   });
 

@@ -30,21 +30,58 @@ export const uiUtils = {
         modal.classList.add('hidden');
         btnConfirm.removeEventListener('click', onConfirm);
         btnCancel.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onOutside);
         resolve(result);
       };
 
       const onConfirm = () => cleanup(true);
       const onCancel = () => cleanup(false);
+      const onOutside = (e) => {
+        if (e.target === modal) cleanup(false);
+      };
 
       btnConfirm.addEventListener('click', onConfirm);
       btnCancel.addEventListener('click', onCancel);
       
       // Fechar ao clicar fora do conteúdo
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) cleanup(false);
-      }, { once: true });
+      modal.addEventListener('click', onOutside);
     });
   }
+};
+
+/**
+ * Aviso no modal do app (alert()/prompt() nativos não funcionam no painel lateral).
+ */
+uiUtils.notify = async (title, message) => {
+  const cancel = document.getElementById('modal-cancel');
+  cancel?.classList.add('hidden');
+  await uiUtils.confirm(title, message);
+  cancel?.classList.remove('hidden');
+};
+
+/**
+ * Pede valores de texto no modal.
+ * @param {string} title
+ * @param {Array<{name: string, label: string, value?: string}>} fields
+ * @returns {Promise<Record<string, string> | null>} null quando cancelado.
+ */
+uiUtils.ask = async (title, fields) => {
+  const container = document.getElementById('modal-fields');
+  container.replaceChildren(...fields.map(field => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.name = field.name;
+    input.value = field.value || '';
+    label.append(field.label, input);
+    return label;
+  }));
+  const confirmed = uiUtils.confirm(title, '');
+  container.querySelector('input')?.focus();
+  const ok = await confirmed;
+  const values = Object.fromEntries([...container.querySelectorAll('input')].map(i => [i.name, i.value.trim()]));
+  container.replaceChildren();
+  return ok ? values : null;
 };
 
 /**

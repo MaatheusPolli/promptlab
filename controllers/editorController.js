@@ -1,11 +1,12 @@
 import { uiUtils, escapeHtml, toCsv } from '../services/uiUtils.js';
 import { runWithConcurrency } from '../services/concurrency.js';
+import { applyVariables } from '../services/templateService.js';
 
 // Quantidade de execuções simultâneas no lote (Gemini Nano roda poucas sessões em paralelo).
 const BATCH_CONCURRENCY = 2;
 
 export class EditorController {
-  constructor(view, aiService, metricsService, selfEvalService, storageService, metricsView, codeExportService) {
+  constructor(view, aiService, metricsService, selfEvalService, storageService, metricsView, codeExportService, ragService) {
     this.view = view;
     this.aiService = aiService;
     this.metricsService = metricsService;
@@ -13,6 +14,8 @@ export class EditorController {
     this.storageService = storageService;
     this.metricsView = metricsView;
     this.codeExportService = codeExportService;
+    this.ragService = ragService;
+    this.globalListenersBound = false;
     
     this.currentOutput = null;
     this.currentMetrics = {
@@ -26,6 +29,7 @@ export class EditorController {
 
   init() {
     this.view.render();
+    this.view.renderDocuments(this.ragService.listDocuments());
     this.setupEventListeners();
     this.refreshChart();
   }
@@ -34,6 +38,27 @@ export class EditorController {
     const runs = await this.storageService.getLastRuns();
     this.metricsView.init('metrics-chart');
     this.metricsView.draw(runs);
+  }
+
+  /** Aplica variáveis e acrescenta o contexto dos documentos (RAG) ao system prompt. */
+  buildPrompt(data, variables) {
+    const userPrompt = applyVariables(data.userPrompt, variables);
+    const systemPrompt = this.ragService.augment(applyVariables(data.systemPrompt, variables), userPrompt);
+    return { ...data, systemPrompt, userPrompt };
+  }
+
+  async handleDocuments(input) {
+    const errors = [];
+    for (const file of input.files) {
+      try {
+        this.ragService.addDocument(file.name, await file.text());
+      } catch (error) {
+        errors.push(error.message);
+      }
+    }
+    input.value = '';
+    this.view.renderDocuments(this.ragService.listDocuments());
+    if (errors.length) await uiUtils.notify('Documentos', errors.join(' '));
   }
 
   setupEventListeners() {
@@ -45,6 +70,16 @@ export class EditorController {
     document.getElementById('btn-batch')?.addEventListener('click', () => this.view.toggleBatchContainer());
     document.getElementById('btn-chain')?.addEventListener('click', () => this.view.toggleChainContainer());
     
+    document.getElementById('rag-files')?.addEventListener('change', (e) => this.handleDocuments(e.target));
+    document.getElementById('btn-self-eval')?.addEventListener('click', () => this.handleSelfEval());
+    document.getElementById('save-prompt')?.addEventListener('click', () => this.handleSavePrompt());
+    document.getElementById('clear-editor')?.addEventListener('click', () => this.handleClearEditor());
+    document.getElementById('copy-response')?.addEventListener('click', () => this.handleCopyResponse());
+
+    // O container e a janela sobrevivem à troca de abas: registrar uma única vez.
+    if (this.globalListenersBound) return;
+    this.globalListenersBound = true;
+
     // Add event listener for container elements (using delegation)
     container.addEventListener('click', (e) => {
       if (e.target.id === 'btn-batch-run') this.handleBatchRun();
@@ -58,19 +93,16 @@ export class EditorController {
       if (e.target.id === 'btn-export-python') this.handleCodeExport('python');
       if (e.target.id === 'btn-export-batch-csv') this.handleExportBatchCsv();
       
+      if (e.target.classList.contains('doc-remove')) {
+        this.ragService.removeDocument(e.target.dataset.name);
+        this.view.renderDocuments(this.ragService.listDocuments());
+      }
+
       // Botão Ver Full na tabela de lote
       if (e.target.classList.contains('btn-view-detail')) {
-        const index = e.target.dataset.index;
-        const result = this.view.lastBatchResults[index];
-        this.currentOutput = result.output;
-        this.view.showOutput(result.output);
+        this.showBatchDetail(e.target.dataset.index);
       }
     });
-
-    document.getElementById('btn-self-eval')?.addEventListener('click', () => this.handleSelfEval());
-    document.getElementById('save-prompt')?.addEventListener('click', () => this.handleSavePrompt());
-    document.getElementById('clear-editor')?.addEventListener('click', () => this.handleClearEditor());
-    document.getElementById('copy-response')?.addEventListener('click', () => this.handleCopyResponse());
 
     // Shortcuts
     window.addEventListener('keydown', (e) => {
@@ -81,6 +113,21 @@ export class EditorController {
         }
       }
     });
+  }
+
+  showBatchDetail(index) {
+    const result = this.view.lastBatchResults[index];
+    this.currentOutput = result.output;
+    // A auto-avaliação deve pontuar a execução desta linha, não a anterior.
+    this.currentRunId = result.runId ?? null;
+    this.view.showOutput(result.output);
+  }
+
+  /** Para fluxos em que a mensagem de fallback não pode ser tratada como resposta. */
+  async runOrThrow(request) {
+    const { output, error } = await this.aiService.runPrompt(request);
+    if (error) throw new Error(error);
+    return output;
   }
 
   async handleClearEditor() {
@@ -131,7 +178,7 @@ export class EditorController {
     const varNames = [...new Set(text.match(/{{(.*?)}}/g) || [])].map(v => v.replace(/{{|}}/g, ''));
 
     if (varNames.length === 0) {
-      alert('Nenhuma variável {{}} encontrada no prompt para preencher com os dados do lote.');
+      await uiUtils.notify('Lote', 'Nenhuma variável {{}} encontrada no prompt para preencher com os dados do lote.');
       return;
     }
 
@@ -145,23 +192,14 @@ export class EditorController {
 
     // Processa uma linha do lote: substitui as variáveis e executa o prompt.
     const processRow = async (row) => {
-      let processedSystem = data.systemPrompt;
-      let processedUser = data.userPrompt;
-
       // Mapeamento dinâmico: Coluna 1 vai para a primeira variável, Coluna 2 para a segunda, etc.
-      varNames.forEach((name, idx) => {
-        const val = row[idx] || row[0] || ''; // Fallback para a primeira coluna se houver apenas uma
-        const regex = new RegExp(`{{${name}}}`, 'g');
-        processedSystem = processedSystem.replace(regex, val);
-        processedUser = processedUser.replace(regex, val);
-      });
+      // Fallback para a primeira coluna se houver apenas uma.
+      const variables = Object.fromEntries(varNames.map((name, idx) => [name, (row.length === 1 ? row[0] : row[idx]) ?? '']));
+      const request = this.buildPrompt(data, variables);
+      const { systemPrompt: processedSystem, userPrompt: processedUser } = request;
 
       try {
-        const { output, responseTimeMs } = await this.aiService.runPrompt({
-          ...data,
-          systemPrompt: processedSystem,
-          userPrompt: processedUser
-        });
+        const { output, responseTimeMs, error } = await this.aiService.runPrompt(request);
 
         const metrics = {
           responseTimeMs,
@@ -170,9 +208,12 @@ export class EditorController {
         };
 
         // Save each run
-        await this.storageService.saveRun({ promptId: null, promptText: processedUser, output, metrics });
+        const runId = await this.storageService.saveRun({
+          promptId: null, promptText: processedUser, inputText: processedUser,
+          systemText: processedSystem, failed: Boolean(error), output, metrics
+        });
 
-        return { input: row, output, status: 'ok', ...metrics };
+        return { input: row, output, runId, status: error ? 'erro' : 'ok', ...metrics };
       } catch (itemError) {
         console.error('Erro no item do lote:', itemError);
         return { input: row, output: `❌ Erro: ${itemError.message}`, status: 'erro', responseTimeMs: 0, inputTokenEstimate: 0, outputTokenEstimate: 0 };
@@ -285,13 +326,6 @@ export class EditorController {
     URL.revokeObjectURL(url);
   }
 
-  applyVariables(template, variables) {
-    return Object.entries(variables).reduce((result, [key, value]) => {
-      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return result.replace(new RegExp(`{{\\s*${escapedKey}\\s*}}`, 'g'), value);
-    }, template);
-  }
-
   async handleChainRun() {
     const data = this.view.getEditorData();
     const steps = this.view.getChainSteps();
@@ -302,19 +336,12 @@ export class EditorController {
     this.view.showLoading(true);
     try {
       const variables = this.view.getVariables();
-      let output = (await this.aiService.runPrompt({
-        ...data,
-        systemPrompt: this.applyVariables(data.systemPrompt, variables),
-        userPrompt: this.applyVariables(data.userPrompt, variables)
-      })).output;
+      let request = this.buildPrompt(data, variables);
+      let output = await this.runOrThrow(request);
 
       for (const step of steps) {
-        const { output: nextOutput } = await this.aiService.runPrompt({
-          ...data,
-          systemPrompt: this.applyVariables(data.systemPrompt, { ...variables, output }),
-          userPrompt: this.applyVariables(step, { ...variables, output })
-        });
-        output = nextOutput;
+        request = this.buildPrompt({ ...data, userPrompt: step }, { ...variables, output });
+        output = await this.runOrThrow(request);
       }
 
       this.currentOutput = output;
@@ -327,7 +354,10 @@ export class EditorController {
       };
       this.view.showOutput(output);
       this.view.updateMetrics(this.currentMetrics);
-      this.currentRunId = await this.storageService.saveRun({ promptId: null, promptText: data.userPrompt, output, metrics: this.currentMetrics });
+      this.currentRunId = await this.storageService.saveRun({
+        promptId: null, promptText: data.userPrompt, inputText: request.userPrompt,
+        systemText: request.systemPrompt, output, metrics: this.currentMetrics
+      });
       this.refreshChart();
     } catch (error) {
       this.view.showError(`Erro na cadeia: ${error.message}`);
@@ -345,23 +375,9 @@ export class EditorController {
     btn?.classList.add('loading');
     this.view.showLoading(true);
 
-    // Process variables
-    const vars = this.view.getVariables();
-    let processedSystemPrompt = data.systemPrompt;
-    let processedUserPrompt = data.userPrompt;
-
-    for (const [key, value] of Object.entries(vars)) {
-      const regex = new RegExp(`{{${key}}}`, 'g');
-      processedSystemPrompt = processedSystemPrompt.replace(regex, value);
-      processedUserPrompt = processedUserPrompt.replace(regex, value);
-    }
-
     try {
-      const { output, responseTimeMs } = await this.aiService.runPrompt({
-        ...data,
-        systemPrompt: processedSystemPrompt,
-        userPrompt: processedUserPrompt
-      });
+      const request = this.buildPrompt(data, this.view.getVariables());
+      const { output, responseTimeMs, error } = await this.aiService.runPrompt(request);
       
       this.currentOutput = output;
       this.currentMetrics = {
@@ -379,6 +395,9 @@ export class EditorController {
       this.currentRunId = await this.storageService.saveRun({
         promptId: null, // to be updated if saved
         promptText: data.userPrompt,
+        inputText: request.userPrompt,
+        systemText: request.systemPrompt,
+        failed: Boolean(error),
         output,
         metrics: this.currentMetrics
       });
@@ -411,14 +430,16 @@ export class EditorController {
 
     try {
       const outputs = [];
+      const request = this.buildPrompt(data, this.view.getVariables());
       for (let i = 0; i < 3; i++) {
-        const { output } = await this.aiService.runPrompt(data);
-        outputs.push(output);
+        outputs.push(await this.runOrThrow(request));
       }
 
       const score = this.metricsService.computeConsistencyScore(outputs);
       this.currentMetrics.consistencyScore = score;
-      
+      // Copiar/exportar/avaliar passam a valer para a resposta exibida, que não vai ao histórico.
+      this.currentOutput = outputs[outputs.length - 1];
+      this.currentRunId = null;
       this.view.showOutput(outputs[outputs.length - 1]);
       this.view.updateMetrics(this.currentMetrics);
     } catch (error) {
@@ -471,7 +492,7 @@ export class EditorController {
       outputArea.insertAdjacentHTML('beforeend', evalHtml);
 
     } catch (error) {
-      alert(`Erro na auto-avaliação: ${error.message}`);
+      await uiUtils.notify('Auto-avaliação', `Erro na auto-avaliação: ${error.message}`);
     } finally {
       this.view.showLoading(false);
       btn?.classList.remove('loading');
@@ -482,11 +503,15 @@ export class EditorController {
     const data = this.view.getEditorData();
     if (!data.userPrompt) return;
 
-    const title = prompt('Dê um título para este prompt:');
-    if (!title) return;
+    const answers = await uiUtils.ask('Salvar na biblioteca', [
+      { name: 'title', label: 'Título' },
+      { name: 'tags', label: 'Tags (separadas por vírgula)' },
+      { name: 'collection', label: 'Coleção (opcional)' }
+    ]);
+    if (!answers?.title) return;
 
-    const tagsInput = prompt('Tags (separadas por vírgula):');
-    const tags = tagsInput ? tagsInput.split(',').map(t => t.trim()) : [];
+    const { title, collection } = answers;
+    const tags = answers.tags.split(',').map(t => t.trim()).filter(Boolean);
 
     try {
       const promptObj = {
@@ -499,14 +524,16 @@ export class EditorController {
           topK: data.topK
         },
         tags,
+        collection,
+        favorite: false,
         runCount: 1,
         bestScore: this.currentMetrics.selfEvalScore
       };
 
       await this.storageService.savePrompt(promptObj);
-      alert('Prompt salvo na biblioteca!');
+      await uiUtils.notify('Biblioteca', 'Prompt salvo na biblioteca!');
     } catch (error) {
-      alert(`Erro ao salvar: ${error.message}`);
+      await uiUtils.notify('Biblioteca', `Erro ao salvar: ${error.message}`);
     }
   }
 }

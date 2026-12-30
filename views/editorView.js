@@ -1,4 +1,5 @@
 import { escapeHtml } from '../services/uiUtils.js';
+import { parseCsv } from '../services/csvParser.js';
 
 export class EditorView {
   constructor() {
@@ -168,15 +169,24 @@ export class EditorView {
     const text = (systemPrompt + ' ' + userPrompt);
     const varNames = [...new Set(text.match(/{{(.*?)}}/g) || [])];
 
+    const rows = parseCsv(input);
+
     // Se houver apenas 1 variável e o input estiver em uma linha com vírgulas
-    if (varNames.length === 1 && !input.includes('\n') && input.includes(',')) {
-      return input.split(',').map(v => [v.trim()]).filter(v => v[0] !== '');
+    if (varNames.length === 1 && rows.length === 1) {
+      return rows[0].filter(v => v !== '').map(v => [v]);
     }
 
     // Caso padrão: cada linha é um registro, colunas separadas por vírgula
-    return input.split('\n')
-      .map(line => line.split(',').map(v => v.trim()))
-      .filter(line => line.length > 0 && line[0] !== '');
+    return rows.filter(row => row[0] !== '');
+  }
+
+  renderDocuments(documents) {
+    const list = document.getElementById('rag-list');
+    if (!list) return;
+    list.innerHTML = documents.map(({ name, chunks }) => `
+      <li><span>${escapeHtml(name)} (${chunks} trecho(s))</span>
+      <button type="button" class="btn-close doc-remove" data-name="${escapeHtml(name)}" aria-label="Remover ${escapeHtml(name)}">×</button></li>
+    `).join('');
   }
 
   hideBatchProgress() {

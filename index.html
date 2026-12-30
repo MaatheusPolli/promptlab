@@ -88,6 +88,13 @@
                         <div id="variables-fields" class="variables-fields"></div>
                     </div>
 
+                    <div class="rag-container">
+                        <label for="rag-files">Documentos de contexto (RAG local)</label>
+                        <span class="field-help">Arquivos <strong>.txt</strong> ou <strong>.md</strong>; os trechos mais relevantes entram no system prompt. Os arquivos ficam só na memória desta aba, mas os trechos usados são gravados no histórico local e no dataset exportado.</span>
+                        <input type="file" id="rag-files" accept=".txt,.md" multiple>
+                        <ul id="rag-list" class="rag-list"></ul>
+                    </div>
+
                     <div class="parameters-grid">
                         <div class="param-item">
                             <div class="param-label">
@@ -248,8 +255,12 @@ maria, 30"></textarea>
                     <p style="font-size: 0.75rem; color: var(--text-dim);">Prompts salvos localmente</p>
                 </div>
                 <div class="search-wrapper">
-                    <input type="text" id="lib-search" list="tag-suggestions" placeholder="Buscar por título ou tags...">
+                    <input type="text" id="lib-search" list="tag-suggestions" placeholder="Buscar por título, tags ou coleção...">
                     <datalist id="tag-suggestions"></datalist>
+                    <div class="lib-filters">
+                        <select id="lib-collection" aria-label="Filtrar por coleção"></select>
+                        <label><input type="checkbox" id="lib-favorites"> Só favoritos</label>
+                    </div>
                 </div>
             </div>
             <div id="lib-list" class="lib-list">
@@ -263,6 +274,7 @@ maria, 30"></textarea>
         <div class="modal-content">
             <h3 id="modal-title">Confirmação</h3>
             <p id="modal-message">Você tem certeza que deseja realizar esta ação?</p>
+            <div id="modal-fields" class="modal-fields"></div>
             <div class="modal-actions">
                 <button id="modal-cancel" class="btn-secondary">Cancelar</button>
                 <button id="modal-confirm" class="btn-primary">Confirmar</button>

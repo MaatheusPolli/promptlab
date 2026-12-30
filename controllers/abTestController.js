@@ -1,3 +1,5 @@
+import { uiUtils } from '../services/uiUtils.js';
+
 export class ABTestController {
   constructor(view, aiService, metricsService, storageService) {
     this.view = view;
@@ -42,7 +44,7 @@ export class ABTestController {
         diff
       });
     } catch (error) {
-      alert(`Erro no teste A/B: ${error.message}`);
+      await uiUtils.notify('Teste A/B', `Erro no teste A/B: ${error.message}`);
     } finally {
       this.view.showLoading(false);
       btn?.classList.remove('loading');

@@ -1,3 +1,5 @@
+export const FALLBACK_MESSAGE = "Não foi possível gerar uma resposta no momento. Por favor, tente novamente.";
+
 export class AIService {
   constructor() {
     this.session = null;
@@ -11,6 +13,16 @@ export class AIService {
    */
   getLanguageModel() {
     return globalThis.LanguageModel || globalThis.window?.ai?.languageModel || null;
+  }
+
+  /**
+   * A API atual recebe o system prompt em `initialPrompts`; a antiga usava `systemPrompt`.
+   */
+  systemOptions(systemPrompt) {
+    if (!systemPrompt) return {};
+    return globalThis.LanguageModel
+      ? { initialPrompts: [{ role: 'system', content: systemPrompt }] }
+      : { systemPrompt };
   }
 
   /**
@@ -71,12 +83,11 @@ export class AIService {
   async runPrompt({ systemPrompt, userPrompt, temperature, topK }) {
     let lastError = null;
     const maxRetries = 2;
-    const fallbackMessage = "Não foi possível gerar uma resposta no momento. Por favor, tente novamente.";
 
     for (let i = 0; i <= maxRetries; i++) {
       try {
         const session = await this.getLanguageModel().create({
-          systemPrompt,
+          ...this.systemOptions(systemPrompt),
           temperature,
           topK,
           expectedOutputLanguage: 'en'
@@ -96,7 +107,7 @@ export class AIService {
     }
 
     return { 
-      output: fallbackMessage, 
+      output: FALLBACK_MESSAGE, 
       responseTimeMs: 0,
       error: lastError?.message 
     };

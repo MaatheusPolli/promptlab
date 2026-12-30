@@ -30,6 +30,10 @@ Pense nele como uma IDE local para engenharia de prompt: sem nuvem, sem custo po
 - **Métricas Avançadas** — Latência, estimativa de tokens, consistência e notas de qualidade.
 - **Biblioteca de Prompts** — Salve, adicione tags e pesquise prompts via IndexedDB.
 - **Persistência e Exportação** — Tudo salvo localmente; exporte para JSON ou Markdown a qualquer momento.
+- **Cadeia de prompts e exportação de código** — Etapas encadeadas por `{{output}}` e snippets JavaScript/Python.
+- **RAG local** — Envie arquivos `.txt`/`.md`; os trechos mais relevantes (busca por palavras, sem embeddings) entram no system prompt. Os arquivos ficam só na memória da aba, mas os trechos usados são gravados no histórico local (IndexedDB) e no dataset exportado.
+- **Favoritos e coleções** — Marque favoritos, agrupe prompts em coleções e filtre a biblioteca.
+- **Dataset para fine-tuning** — Na aba Métricas, baixe em JSONL (chat ou prompt/completion) as execuções auto-avaliadas acima da nota mínima. Revise o arquivo antes de compartilhar.
 
 ---
 
@@ -87,6 +91,29 @@ npm start
 
 ---
 
+### Extensão do Chrome (painel lateral)
+
+1. Abra `chrome://extensions` e ative o **Modo do desenvolvedor**.
+2. Clique em **Carregar sem compactação** e selecione a pasta do projeto (onde está o `manifest.json`).
+3. Clique no ícone do PromptLab para abrir o painel lateral em qualquer site (Chrome 138+).
+
+A extensão não lê o conteúdo das páginas. O realce de sintaxe (Prism via CDN) não carrega nela, e o histórico dela é separado do usado em `localhost`.
+
+### Testes
+
+```bash
+npm test
+```
+
+---
+
+## ⚠️ Limitações
+
+- Na versão atual da Prompt API, `temperature` e `topK` valem para extensões; em páginas web o Chrome pode ignorá-los.
+- A contagem de tokens é uma estimativa.
+
+---
+
 ## 🔒 Privacidade e Segurança
 
 Todos os prompts, saídas e métricas são armazenados localmente via IndexedDB.  
@@ -99,16 +126,11 @@ Todos os prompts, saídas e métricas são armazenados localmente via IndexedDB.
 ```text
 ├── index.html / index.js / style.css
 ├── controllers/   editorController, abTestController, libraryController
-├── services/      aiService, eventBus, metricsService, selfEvalService, storageService, uiUtils
+├── services/      IA, armazenamento, métricas, avaliação, CSV, RAG, biblioteca, dataset
 ├── views/         editorView, abTestView, libraryView, metricsView
-└── tests/         testRunner.js
+├── extension/     service worker da extensão (manifest.json na raiz)
+└── tests/         unit/ (node --test) e testRunner.js (navegador)
 ```
-
-## 🗺️ Planejamento
-
-- Ideias de longo prazo: [roadmap.md](roadmap.md)
-
----
 
 Criado por **Matheus Gasparotto Polli** — 2026
 
